@@ -20,7 +20,7 @@
     .stepper{touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
     .num-input.mini{width:46px;text-align:center}
     .unit.colon{opacity:.7;font-weight:700;padding:0 2px}
-    .sound-picker{margin-top:14px;border-top:1px solid rgba(255,255,255,.08);padding-top:12px}
+    .sound-picker{margin:0;padding:14px 0;border-bottom:1px solid #363636}
     .sound-picker summary{cursor:pointer;font-weight:700;list-style:none}
     .sound-picker summary::-webkit-details-marker{display:none}
     .slot-note{font-size:12px;opacity:.65;margin:8px 0 2px;line-height:1.5}
@@ -30,6 +30,52 @@
     .slot-ctl{display:flex;gap:8px;align-items:center}
     .slot-select{flex:1;min-width:0;background:#1f1f1f;color:inherit;border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:9px 10px;font:inherit;font-size:14px}
     .slot-btn{flex:none;width:40px;height:40px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit;font-size:16px;cursor:pointer;touch-action:manipulation}
+
+    /* v1.3 추가 스타일: 접히는 설정 */
+    .settings-head{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;margin:17px 0 0;padding:15px 17px;background:#202020;border:0;border-radius:16px;color:inherit;text-align:left}
+    .sh-text{display:block;min-width:0}
+    .sh-title{display:block;font-size:19px;font-weight:700}
+    .settings-summary{display:block;margin-top:5px;font-size:13px;color:#aaa;line-height:1.4}
+    .chev{flex:none;color:#888;font-size:20px;transition:transform .2s}
+    .settings-head[aria-expanded="true"] .chev{transform:rotate(180deg)}
+    .settings-hint{margin:12px 3px 8px}
+    .settings-fields:not([hidden]){margin-top:8px}
+
+    /* v1.3 추가 스타일: 운동 중 집중 화면 (시간·라운드만 크게, 작은 아이콘 버튼) */
+    body.focus .topbar,body.focus .mode-nav,body.focus .settings-section,body.focus .extras,body.focus .footnote,body.focus footer{display:none}
+    body.focus .app{display:flex;flex-direction:column;padding-top:calc(env(safe-area-inset-top) + 14px)}
+    body.focus main{flex:1;display:flex;flex-direction:column}
+    body.focus .timer-panel{flex:1;display:flex;flex-direction:column;justify-content:center;padding:24px 18px}
+    body.focus .timer-top{flex-direction:column;gap:8px}
+    body.focus .phase-label{font-size:clamp(22px,6vw,28px)}
+    body.focus .progress-label{font-size:clamp(26px,8vw,40px);color:#f0f0f0;letter-spacing:.04em;text-align:center}
+    body.focus .time-display{font-size:min(27vw,38svh,170px);line-height:1.15;padding:10px 0 4px}
+    body.focus .time-display.long{font-size:min(17vw,25svh,110px)}
+    body.focus .secondary-label{font-size:15px}
+    body.focus .track{margin:26px 0 clamp(20px,5svh,36px)}
+    body.focus .controls{justify-content:center;gap:30px}
+    body.focus #skipBtn{display:none}
+    body.focus .controls .small-action{min-width:0;width:54px;height:54px;font-size:24px;border-radius:50%}
+    body.focus .controls .small-action span{display:none}
+    body.focus .controls .primary-action{flex:none;max-width:none;width:66px;height:66px;border-radius:50%;gap:0}
+    body.focus .controls .primary-action span:first-child{font-size:26px}
+    body.focus #primaryText{display:none}
+    body.focus .controls .small-action.armed{width:auto;min-width:92px;padding:0 14px;border-radius:27px;border-color:#f44336;color:#ff8a80;flex-direction:row;gap:8px}
+    body.focus .controls .small-action.armed span{display:block;font-size:13px}
+    /* 폰을 가로로 눕혔을 때: 한 화면에 다 들어오게 압축 */
+    @media (orientation:landscape) and (max-height:480px){
+      body.focus .app{padding-top:calc(env(safe-area-inset-top) + 8px);padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+      body.focus .timer-panel{padding:12px 18px}
+      body.focus .timer-top{flex-direction:row;gap:12px}
+      body.focus .phase-label{font-size:20px}
+      body.focus .progress-label{font-size:22px}
+      body.focus .time-display{font-size:min(24vw,46svh);line-height:1;padding:4px 0}
+      body.focus .time-display.long{font-size:min(15vw,32svh)}
+      body.focus .secondary-label{display:none}
+      body.focus .track{margin:8px 0 12px}
+      body.focus .controls .small-action{width:46px;height:46px;font-size:22px}
+      body.focus .controls .primary-action{width:56px;height:56px}
+    }
   </style>
   <title>라운드킷 | 운동 타이머</title>
 </head>
@@ -45,13 +91,13 @@
     <div class="track"><div id="progressFill" class="fill"></div></div>
     <div class="controls"><button id="resetBtn" class="small-action" title="초기화">↺<span>초기화</span></button><button id="primaryBtn" class="primary-action"><span id="primarySymbol">▶</span><span id="primaryText">시작</span></button><button id="skipBtn" class="small-action" title="다음 단계">⏭<span>다음 단계</span></button></div>
    </section>
-   <section class="settings-section"><div class="section-head"><h2 id="settingsTitle">라운드 설정</h2><span class="muted">분·초를 눌러 입력 · +/− 꾹 누르면 빠르게</span></div><div id="settingsFields" class="settings-fields"></div></section>
+   <section class="settings-section"><button id="settingsToggle" class="settings-head" type="button" aria-expanded="false" aria-controls="settingsFields"><span class="sh-text"><span id="settingsTitle" class="sh-title">라운드 설정</span><span id="settingsSummary" class="settings-summary"></span></span><span class="chev" aria-hidden="true">▾</span></button><p id="settingsHint" class="muted settings-hint" hidden>분·초를 눌러 입력 · +/− 꾹 누르면 빠르게</p><div id="settingsFields" class="settings-fields" hidden></div></section>
    <section class="extras"><div class="toggle-row"><div><strong>화면 꺼짐 방지</strong><small id="wakeSub">지원 환경에서 운동 중 화면 유지</small></div><label class="switch"><input id="wakeToggle" type="checkbox" checked /><span></span></label></div><div class="toggle-row"><div><strong>알림음</strong><small>운동·휴식 전환 및 종료 3초 전</small></div><label class="switch"><input id="soundToggle" type="checkbox" checked /><span></span></label></div><div class="sound-test-row"><button id="soundTestBtn" class="test-button" type="button">🔔 알림음 테스트</button><small id="audioStatus" aria-live="polite">버튼을 눌러 소리가 나는지 먼저 확인하세요.</small></div>
     <details class="sound-picker"><summary>🎵 소리 고르기</summary><p class="slot-note">링벨·버저·삑·딱딱은 앱이 직접 만든 소리예요. 실제 녹음된 벨 소리를 쓰려면 📁로 내 파일(mp3, m4a, wav)을 고르세요. 파일은 이 기기에만 저장돼요.</p><div id="soundSlots"></div></details>
     <div class="toggle-row"><div><strong>진동</strong><small>지원 기기에서 단계 전환 시 짧게 진동</small></div><label class="switch"><input id="vibrateToggle" type="checkbox" checked /><span></span></label></div></section>
    <p id="hint" class="footnote">화면 유지 및 잠금 상태 알림음은 기기와 브라우저에 따라 제한될 수 있습니다.</p>
   </main>
-  <footer>ROUNDKIT · VERSION 1.2 <span id="offlineLabel">· 오프라인 준비 중</span></footer>
+  <footer>ROUNDKIT · VERSION 1.3<span id="offlineLabel">· 오프라인 준비 중</span></footer>
  </div>
  <dialog id="prefsDialog"><form method="dialog" class="dialog-content"><div class="dialog-head"><h2>공통 설정</h2><button aria-label="닫기" class="close-btn">✕</button></div><p>상태별 색상을 변경할 수 있습니다. 변경 사항은 이 기기에 저장됩니다.</p><div id="colorsList"></div><button type="button" id="resetColors" class="secondary-button">기본 색상으로 되돌리기</button><button class="primary-action dialog-done">완료</button></form></dialog>
  <script src="./app.js" defer></script>
