@@ -4,13 +4,15 @@ const DEFAULTS = {
  boxing:{prep:20,work:180,rest:60,rounds:4,cooldown:30},
  tabata:{prep:5,work:30,rest:15,rounds:4,cycles:3,cycleRest:30,cooldown:30},
  stopwatch:{prep:5,lap:10},
- colors:{prep:'#ffff33',work:'#88fa37',rest:'#f44336',cycleRest:'#f9cf34',cooldown:'#39afe7',paused:'#969696',done:'#ffffff',idle:'#a3e635'}
+ colors:{prep:'#ffff33',work:'#88fa37',rest:'#f44336',cycleRest:'#f9cf34',cooldown:'#39afe7',paused:'#969696',done:'#ffffff',idle:'#a3e635'},
+ sounds:{change:'auto',rest:'auto',count:'auto',finish:'auto'}
 };
 function clone(x){return JSON.parse(JSON.stringify(x))}
-function load(){try{let s=JSON.parse(localStorage.getItem('roundkit-v1'));return { ...clone(DEFAULTS),...s,boxing:{...DEFAULTS.boxing,...s.boxing},tabata:{...DEFAULTS.tabata,...s.tabata},stopwatch:{...DEFAULTS.stopwatch,...s.stopwatch},colors:{...DEFAULTS.colors,...s.colors}}}catch{return clone(DEFAULTS)}}
+function load(){try{let s=JSON.parse(localStorage.getItem('roundkit-v1'));return { ...clone(DEFAULTS),...s,boxing:{...DEFAULTS.boxing,...s.boxing},tabata:{...DEFAULTS.tabata,...s.tabata},stopwatch:{...DEFAULTS.stopwatch,...s.stopwatch},colors:{...DEFAULTS.colors,...s.colors},sounds:{...DEFAULTS.sounds,...s.sounds}}}catch{return clone(DEFAULTS)}}
 const state=load();
 function persist(){try{localStorage.setItem('roundkit-v1',JSON.stringify(state))}catch{}}
 const $=id=>document.getElementById(id);
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
 const modes={boxing:'라운드',tabata:'타바타',stopwatch:'스톱워치'};
 const schema={
  boxing:[['prep','준비','시작하기 전 카운트다운',0,300,5,'prep'],['work','운동','1라운드 운동시간',1,600,30,'work'],['rest','휴식','라운드 사이 회복시간',0,300,10,'rest'],['rounds','라운드','총 진행 라운드 수',1,10,1,'cooldown'],['cooldown','쿨다운','마지막 운동 후 정리시간',0,600,10,'cooldown']],
@@ -25,7 +27,9 @@ function buildPhases(mode){const s=state[mode],p=[];const push=(type,duration,ro
  if(mode==='tabata'){for(let c=1;c<=s.cycles;c++){for(let r=1;r<=s.rounds;r++){push('work',s.work,r,c);if(r<s.rounds)push('rest',s.rest,r,c)}if(c<s.cycles)push('cycleRest',s.cycleRest,s.rounds,c)}push('cooldown',s.cooldown,s.rounds,s.cycles)}return p}
 function phaseName(type){return {prep:'준비',work:'운동',rest:'휴식',cycleRest:'사이클 휴식',cooldown:'쿨다운',paused:'일시정지',done:'완료',idle:'준비 완료'}[type]||'준비'}
 function activePhase(){return engine.phases[engine.index]}
-// Audio files play through HTMLAudioElement; a user press unlocks media on iOS.
+
+// ---------- 소리 ----------
+// 기본(자동) 소리는 기존 wav 파일을 HTMLAudioElement로 재생합니다.
 const soundPlayers={
   bell:new Audio('./boxing-bell.wav'),
   count:new Audio('./countdown.wav'),
@@ -53,11 +57,75 @@ function fallbackBeep(kind){
   o.connect(g).connect(audioCtx.destination);o.start(now);o.stop(now+(kind==='count'?.17:.57));
  }catch{}
 }
-function beep(kind='change',force=false){
- if(!state.sound&&!force)return;
+
+// 앱 안에서 직접 만들어내는 소리 (파일 없이 재생)
+function ctxRun(fn){
  unlockAudio();
- const sound=kind==='count'?'count':(engine.mode==='boxing'||kind==='finish'?'bell':kind==='rest'?'rest':'count');
- const player=soundPlayers[sound];
+ if(!audioCtx)return;
+ if(audioCtx.state==='running'){fn(audioCtx.currentTime+0.02);return}
+ const t0=Date.now();
+ audioCtx.resume().then(()=>{if(audioCtx.state==='running'&&Date.now()-t0<1500)fn(audioCtx.currentTime+0.02)}).catch(()=>{});
+}
+function tone(t,freq,dur,type,vol){
+ const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+ o.type=type;o.frequency.value=freq;
+ g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+ o.connect(g).connect(audioCtx.destination);o.start(t);o.stop(t+dur+.03);
+}
+function bellStrike(t,base,vol,len){
+ // 금속 종처럼 배음이 정수배가 아닌 소리를 겹쳐서 땡— 하는 울림을 만듭니다.
+ [[1,1,1],[2,.55,.7],[2.76,.5,.55],[5.4,.25,.3],[8.93,.12,.18]].forEach(([ratio,amp,decay])=>{
+  const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+  o.type='sine';o.frequency.value=base*ratio;
+  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol*amp,t+.004);g.gain.exponentialRampToValueAtTime(.0001,t+len*decay);
+  o.connect(g).connect(audioCtx.destination);o.start(t);o.stop(t+len*decay+.05);
+ });
+}
+function clackBurst(t,vol){
+ const n=Math.floor(audioCtx.sampleRate*.05),buf=audioCtx.createBuffer(1,n,audioCtx.sampleRate),d=buf.getChannelData(0);
+ for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3);
+ const src=audioCtx.createBufferSource(),f=audioCtx.createBiquadFilter(),g=audioCtx.createGain();
+ src.buffer=buf;f.type='bandpass';f.frequency.value=1700;f.Q.value=1.4;g.gain.value=vol;
+ src.connect(f).connect(g).connect(audioCtx.destination);src.start(t);
+}
+const SYNTH={
+ ring1:t=>bellStrike(t,880,.5,2.2),
+ ring3:t=>{[0,.24,.48].forEach((d,i)=>bellStrike(t+d,880,.45,i===2?2.2:.9))},
+ buzzer:t=>{
+  const g=audioCtx.createGain(),f=audioCtx.createBiquadFilter();
+  f.type='lowpass';f.frequency.value=2200;
+  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.18,t+.02);g.gain.setValueAtTime(.18,t+.8);g.gain.exponentialRampToValueAtTime(.0001,t+.95);
+  [392,396].forEach(fr=>{const o=audioCtx.createOscillator();o.type='square';o.frequency.value=fr;o.connect(f);o.start(t);o.stop(t+1)});
+  f.connect(g).connect(audioCtx.destination);
+ },
+ beep:t=>tone(t,880,.18,'sine',.4),
+ beep2:t=>{tone(t,880,.14,'sine',.4);tone(t+.22,880,.14,'sine',.4)},
+ clack:t=>{clackBurst(t,1.2);clackBurst(t+.2,1.2)}
+};
+function playSynth(id){ctxRun(SYNTH[id])}
+
+// 내가 고른 소리 파일 (이 기기의 IndexedDB에 저장)
+const customPlayers={},customNames={},customUrls={};
+function idbOpen(){return new Promise((res,rej)=>{try{const r=indexedDB.open('roundkit-sounds',1);r.onupgradeneeded=()=>r.result.createObjectStore('files');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})}
+async function idbPut(key,val){const db=await idbOpen();return new Promise((res,rej)=>{const tx=db.transaction('files','readwrite');tx.objectStore('files').put(val,key);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)})}
+async function idbGet(key){const db=await idbOpen();return new Promise((res,rej)=>{const q=db.transaction('files','readonly').objectStore('files').get(key);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})}
+async function idbDel(key){const db=await idbOpen();return new Promise((res,rej)=>{const tx=db.transaction('files','readwrite');tx.objectStore('files').delete(key);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)})}
+function clearCustom(slot){if(customUrls[slot]){try{URL.revokeObjectURL(customUrls[slot])}catch{}}delete customPlayers[slot];delete customNames[slot];delete customUrls[slot]}
+function setCustom(slot,name,blob){
+ clearCustom(slot);
+ const url=URL.createObjectURL(blob),a=new Audio(url);
+ a.preload='auto';a.playsInline=true;
+ customPlayers[slot]=a;customNames[slot]=name;customUrls[slot]=url;
+}
+const SLOTS=[['change','라운드 시작·전환','운동이 시작되거나 단계가 바뀔 때'],['rest','휴식 시작','휴식에 들어갈 때'],['count','종료 3초 전','3·2·1 카운트'],['finish','운동 종료','전체가 끝났을 때']];
+const SOUND_CHOICES=[['auto','자동 (기본)'],['ring1','링벨 1회'],['ring3','링벨 3연타'],['buzzer','체육관 버저'],['beep','삑'],['beep2','삑삑'],['clack','딱딱 (나무)'],['off','소리 없음']];
+async function loadCustomSounds(){
+ for(const [slot] of SLOTS){
+  try{const rec=await idbGet(slot);if(rec&&rec.blob)setCustom(slot,rec.name||'내 소리',rec.blob)}catch{}
+ }
+}
+
+function playElement(player,kind){
  try{
   player.pause();player.currentTime=0;
   const attempt=player.play();
@@ -67,6 +135,52 @@ function beep(kind='change',force=false){
   });
  }catch(err){fallbackBeep(kind);setAudioMessage('소리 재생에 실패했습니다. 알림음 테스트를 눌러주세요.',true)}
 }
+function beep(kind='change',force=false){
+ if(!state.sound&&!force)return;
+ unlockAudio();
+ const choice=(state.sounds&&state.sounds[kind])||'auto';
+ if(choice==='off')return;
+ if(choice==='custom'&&customPlayers[kind]){playElement(customPlayers[kind],kind);return}
+ if(choice!=='auto'&&choice!=='custom'&&SYNTH[choice]){playSynth(choice);return}
+ const sound=kind==='count'?'count':(engine.mode==='boxing'||kind==='finish'?'bell':kind==='rest'?'rest':'count');
+ playElement(soundPlayers[sound],kind);
+}
+function buildSoundPicker(){
+ const wrap=$('soundSlots');if(!wrap)return;wrap.replaceChildren();
+ for(const [slot,title,desc] of SLOTS){
+  const row=el('div','slot-row'),head=el('div','slot-head');
+  head.append(el('strong','',title),el('small','',desc));
+  const ctl=el('div','slot-ctl'),sel=el('select','slot-select');
+  sel.setAttribute('aria-label',title+' 소리');
+  const opts=[...SOUND_CHOICES];
+  if(customNames[slot])opts.splice(opts.length-1,0,['custom','내 소리: '+customNames[slot]]);
+  for(const [v,l] of opts){const o=el('option','',l);o.value=v;sel.append(o)}
+  sel.value=(state.sounds[slot]==='custom'&&!customNames[slot])?'auto':(state.sounds[slot]||'auto');
+  sel.onchange=()=>{state.sounds[slot]=sel.value;persist();unlockAudio();beep(slot,true)};
+  const play=el('button','slot-btn','▶');play.type='button';play.setAttribute('aria-label',title+' 미리듣기');
+  play.onclick=()=>{unlockAudio();beep(slot,true)};
+  const file=el('input');file.type='file';file.accept='audio/*,.mp3,.m4a,.wav,.ogg,.aac';file.hidden=true;
+  const pick=el('button','slot-btn','📁');pick.type='button';pick.setAttribute('aria-label',title+' 내 소리 파일 고르기');
+  pick.onclick=()=>file.click();
+  file.onchange=async()=>{
+   const f=file.files&&file.files[0];file.value='';
+   if(!f)return;
+   if(f.size>6*1024*1024){setAudioMessage('6MB 이하 파일만 쓸 수 있어요',true);return}
+   if(f.type&&!f.type.startsWith('audio/')){setAudioMessage('오디오 파일을 골라주세요 (mp3, m4a, wav 등)',true);return}
+   setCustom(slot,f.name,f);state.sounds[slot]='custom';persist();buildSoundPicker();unlockAudio();beep(slot,true);
+   let saved=true;try{await idbPut(slot,{name:f.name,blob:f})}catch{saved=false}
+   setAudioMessage(saved?'내 소리를 저장했어요':'이 브라우저에서는 파일 저장이 안 돼요 · 지금 화면에서만 사용돼요',!saved);
+  };
+  ctl.append(sel,play,pick,file);
+  if(customNames[slot]){
+   const del=el('button','slot-btn','🗑');del.type='button';del.setAttribute('aria-label',title+' 내 소리 삭제');
+   del.onclick=async()=>{try{await idbDel(slot)}catch{}clearCustom(slot);if(state.sounds[slot]==='custom')state.sounds[slot]='auto';persist();buildSoundPicker()};
+   ctl.append(del);
+  }
+  row.append(head,ctl);wrap.append(row);
+ }
+}
+
 function vibrate(){if(state.vibrate&&'vibrate' in navigator)try{navigator.vibrate(140)}catch{}}
 async function requestWake(){if(!state.wake||engine.status!=='running'||!('wakeLock' in navigator)||document.visibilityState!=='visible')return;try{if(!wakeLock)wakeLock=await navigator.wakeLock.request('screen');$('wakeSub').textContent='화면 유지 활성화'}catch{$('wakeSub').textContent='현재 환경에서 화면 유지가 제한됩니다'}}
 async function releaseWake(){if(wakeLock){try{await wakeLock.release()}catch{}wakeLock=null}$('wakeSub').textContent='지원 환경에서 운동 중 화면 유지'}
@@ -94,10 +208,68 @@ function render(){const mode=state.mode,phase=displayStatus(),running=engine.sta
  $('phaseLabel').textContent=engine.status==='paused'?'일시정지':phaseName(phase);$('progressLabel').textContent=pos;$('timeDisplay').textContent=fmt(seconds);$('secondaryLabel').textContent=sub;$('progressFill').style.width=Math.min(100,Math.max(0,progress*100))+'%';$('primaryText').textContent=running?'일시정지':paused?'계속':engine.status==='done'?'다시 시작':'시작';$('primarySymbol').textContent=running?'Ⅱ':'▶';$('skipBtn').disabled=engine.status==='idle'||engine.status==='done';$('skipBtn').style.opacity=$('skipBtn').disabled?'.4':'1';
 }
 function changeMode(mode){state.mode=mode;persist();reset();document.querySelectorAll('.mode-tab').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));$('settingsTitle').textContent=modes[mode]+' 설정';buildSettings();render()}
-function buildSettings(){const wrapper=$('settingsFields');wrapper.replaceChildren();for(const [key,title,desc,min,max,step,color] of schema[state.mode]){const row=document.createElement('div');row.className='setting-row';const label=document.createElement('div');label.className='setting-caption';const dot=document.createElement('span');dot.className='color-bullet';dot.style.background=state.colors[color];let strong=document.createElement('strong');strong.append(dot,document.createTextNode(title));let small=document.createElement('small');small.textContent=desc;label.append(strong,small);const controls=document.createElement('div');controls.className='number-set';const minus=document.createElement('button'),plus=document.createElement('button'),input=document.createElement('input'),unit=document.createElement('span');minus.className=plus.className='stepper';minus.textContent='−';plus.textContent='+';minus.setAttribute('aria-label',title+' 감소');plus.setAttribute('aria-label',title+' 증가');input.type='number';input.inputMode='numeric';input.className='num-input';input.min=min;input.max=max;input.step=1;input.value=state[state.mode][key];input.setAttribute('aria-label',title);unit.className='unit';unit.textContent=key==='rounds'||key==='cycles'?'회':'초';function set(v){const n=Math.round(Number(v));if(!Number.isFinite(n))return;state[state.mode][key]=Math.min(max,Math.max(min,n));input.value=state[state.mode][key];persist();reset()}minus.onclick=()=>set(state[state.mode][key]-step);plus.onclick=()=>set(state[state.mode][key]+step);input.addEventListener('change',()=>set(input.value||min));controls.append(minus,input,plus,unit);row.append(label,controls);wrapper.append(row)}}
+
+// ---------- 시간 설정 ----------
+function shortTime(v){return v>=60?`${Math.floor(v/60)}:${String(v%60).padStart(2,'0')}`:`${v}초`}
+const presets={prep:[5,10,20],work:[60,120,180],rest:[30,60,90],cycleRest:[30,60],cooldown:[30,60,120],lap:[10,30,60],rounds:[3,4,6,8,12],cycles:[3,4,8],'tabata.work':[20,30,40],'tabata.rest':[10,15,20]};
+// +/− 버튼: 한 번 누르면 한 칸, 꾹 누르면 연속으로(점점 빠르게) 변경
+function holdRepeat(button,delta,get,set){
+ let wait=null,rep=null,n=0;
+ const stop=()=>{clearTimeout(wait);clearInterval(rep);wait=rep=null};
+ button.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='mouse'&&e.button!==0)return;
+  e.preventDefault();stop();set(get()+delta);n=0;
+  wait=setTimeout(()=>{rep=setInterval(()=>{n++;set(get()+delta*(n>20?4:n>8?2:1))},110)},420);
+ });
+ ['pointerup','pointerleave','pointercancel'].forEach(ev=>button.addEventListener(ev,stop));
+ button.addEventListener('click',e=>{if(e.detail===0)set(get()+delta)});
+ button.addEventListener('contextmenu',e=>e.preventDefault());
+}
+function buildSettings(){
+ const wrapper=$('settingsFields');wrapper.replaceChildren();
+ const mode=state.mode;
+ for(const [key,title,desc,min,max,step,color] of schema[mode]){
+  const isCount=key==='rounds'||key==='cycles';
+  const get=()=>state[mode][key];
+  let sync=()=>{};
+  const set=v=>{const n=Math.round(Number(v));if(!Number.isFinite(n))return;state[mode][key]=Math.min(max,Math.max(min,n));sync();persist();reset()};
+  const row=el('div','setting-row'),label=el('div','setting-caption');
+  const dot=el('span','color-bullet');dot.style.background=state.colors[color];
+  const strong=el('strong');strong.append(dot,document.createTextNode(title));
+  label.append(strong,el('small','',desc));
+  const chips=el('div','chip-row');
+  for(const v of (presets[mode+'.'+key]||presets[key]||[]).filter(v=>v>=min&&v<=max)){
+   const c=el('button','chip',isCount?v+'회':shortTime(v));c.type='button';c.dataset.v=v;c.onclick=()=>set(v);chips.append(c);
+  }
+  if(chips.children.length)label.append(chips);
+  const controls=el('div','number-set'),minus=el('button','stepper','−'),plus=el('button','stepper','+');
+  minus.type=plus.type='button';
+  minus.setAttribute('aria-label',title+' 감소');plus.setAttribute('aria-label',title+' 증가');
+  holdRepeat(minus,-step,get,set);holdRepeat(plus,step,get,set);
+  if(isCount){
+   const input=el('input','num-input');input.type='number';input.inputMode='numeric';input.min=min;input.max=max;input.step=1;input.setAttribute('aria-label',title);
+   input.addEventListener('focus',()=>input.select());
+   input.addEventListener('change',()=>set(input.value||min));
+   sync=()=>{input.value=get()};
+   controls.append(minus,input,plus,el('span','unit','회'));
+  }else{
+   const mIn=el('input','num-input mini'),sIn=el('input','num-input mini');
+   for(const i of [mIn,sIn]){i.type='number';i.inputMode='numeric';i.min=0;i.step=1;i.addEventListener('focus',()=>i.select())}
+   mIn.max=Math.floor(max/60);sIn.max=59;
+   mIn.setAttribute('aria-label',title+' 분');sIn.setAttribute('aria-label',title+' 초');
+   const commit=()=>set((Number(mIn.value)||0)*60+(Number(sIn.value)||0));
+   mIn.addEventListener('change',commit);sIn.addEventListener('change',commit);
+   sync=()=>{const v=get();mIn.value=Math.floor(v/60);sIn.value=String(v%60).padStart(2,'0')};
+   controls.append(minus,mIn,el('span','unit colon',':'),sIn,plus);
+  }
+  const sync0=sync;sync=()=>{sync0();chips.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',Number(c.dataset.v)===get()))};
+  sync();
+  row.append(label,controls);wrapper.append(row);
+ }
+}
 function buildColors(){const wrap=$('colorsList');wrap.replaceChildren();for(const [key,label] of Object.entries({prep:'준비',work:'운동',rest:'휴식',cycleRest:'사이클 휴식',cooldown:'쿨다운',paused:'일시정지',done:'완료',idle:'시작 전'})){const row=document.createElement('label');row.className='color-row';const span=document.createElement('span');span.textContent=label;const input=document.createElement('input');input.type='color';input.value=state.colors[key];input.oninput=()=>{state.colors[key]=input.value;persist();render();buildSettings()};row.append(span,input);wrap.append(row)}}
 $('soundTestBtn').onclick=()=>{state.sound=true;$('soundToggle').checked=true;persist();unlockAudio();beep('change',true)};$('primaryBtn').onclick=()=>engine.status==='running'?pause():start();$('resetBtn').onclick=reset;$('skipBtn').onclick=skip;document.querySelectorAll('.mode-tab').forEach(b=>b.onclick=()=>changeMode(b.dataset.mode));$('wakeToggle').checked=state.wake;$('soundToggle').checked=state.sound;$('vibrateToggle').checked=state.vibrate;$('wakeToggle').onchange=e=>{state.wake=e.target.checked;persist();state.wake?requestWake():releaseWake()};$('soundToggle').onchange=e=>{state.sound=e.target.checked;persist();if(state.sound)unlockAudio()};$('vibrateToggle').onchange=e=>{state.vibrate=e.target.checked;persist()};$('prefsButton').onclick=()=>{buildColors();$('prefsDialog').showModal()};$('resetColors').onclick=()=>{state.colors=clone(DEFAULTS.colors);persist();buildColors();buildSettings();render()};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(engine.status==='running')requestWake();tick()}else{releaseWake()}});
 window.addEventListener('pagehide',releaseWake);
 if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').then(()=>{$('offlineLabel').textContent='· 오프라인 사용 지원'}).catch(()=>{$('offlineLabel').textContent='· HTTPS로 배포 시 오프라인 지원'}))}
-changeMode(state.mode);renderInterval=setInterval(tick,100);if(!('wakeLock' in navigator))$('wakeSub').textContent='이 브라우저에서는 화면 유지 미지원';
+changeMode(state.mode);buildSoundPicker();loadCustomSounds().then(buildSoundPicker);renderInterval=setInterval(tick,100);if(!('wakeLock' in navigator))$('wakeSub').textContent='이 브라우저에서는 화면 유지 미지원';

@@ -12,6 +12,25 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <link rel="stylesheet" href="./styles.css" />
+  <style>
+    /* v1.2 추가 스타일: 시간 프리셋, 분:초 입력, 소리 고르기 */
+    .chip-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+    .chip{appearance:none;-webkit-appearance:none;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit;font:inherit;font-size:12px;line-height:1;padding:6px 10px;border-radius:999px;cursor:pointer;touch-action:manipulation}
+    .chip.on{border-color:#a3e635;color:#a3e635;background:rgba(163,230,53,.12)}
+    .stepper{touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+    .num-input.mini{width:46px;text-align:center}
+    .unit.colon{opacity:.7;font-weight:700;padding:0 2px}
+    .sound-picker{margin-top:14px;border-top:1px solid rgba(255,255,255,.08);padding-top:12px}
+    .sound-picker summary{cursor:pointer;font-weight:700;list-style:none}
+    .sound-picker summary::-webkit-details-marker{display:none}
+    .slot-note{font-size:12px;opacity:.65;margin:8px 0 2px;line-height:1.5}
+    .slot-row{display:flex;flex-direction:column;gap:8px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+    .slot-head{display:flex;flex-direction:column;gap:2px}
+    .slot-head small{opacity:.6;font-size:12px}
+    .slot-ctl{display:flex;gap:8px;align-items:center}
+    .slot-select{flex:1;min-width:0;background:#1f1f1f;color:inherit;border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:9px 10px;font:inherit;font-size:14px}
+    .slot-btn{flex:none;width:40px;height:40px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit;font-size:16px;cursor:pointer;touch-action:manipulation}
+  </style>
   <title>라운드킷 | 운동 타이머</title>
 </head>
 <body>
@@ -26,11 +45,13 @@
     <div class="track"><div id="progressFill" class="fill"></div></div>
     <div class="controls"><button id="resetBtn" class="small-action" title="초기화">↺<span>초기화</span></button><button id="primaryBtn" class="primary-action"><span id="primarySymbol">▶</span><span id="primaryText">시작</span></button><button id="skipBtn" class="small-action" title="다음 단계">⏭<span>다음 단계</span></button></div>
    </section>
-   <section class="settings-section"><div class="section-head"><h2 id="settingsTitle">라운드 설정</h2><span class="muted">숫자를 눌러 초 단위 입력</span></div><div id="settingsFields" class="settings-fields"></div></section>
-   <section class="extras"><div class="toggle-row"><div><strong>화면 꺼짐 방지</strong><small id="wakeSub">지원 환경에서 운동 중 화면 유지</small></div><label class="switch"><input id="wakeToggle" type="checkbox" checked /><span></span></label></div><div class="toggle-row"><div><strong>알림음</strong><small>운동·휴식 전환 및 종료 3초 전</small></div><label class="switch"><input id="soundToggle" type="checkbox" checked /><span></span></label></div><div class="sound-test-row"><button id="soundTestBtn" class="test-button" type="button">🔔 알림음 테스트</button><small id="audioStatus" aria-live="polite">버튼을 눌러 소리가 나는지 먼저 확인하세요.</small></div><div class="toggle-row"><div><strong>진동</strong><small>지원 기기에서 단계 전환 시 짧게 진동</small></div><label class="switch"><input id="vibrateToggle" type="checkbox" checked /><span></span></label></div></section>
+   <section class="settings-section"><div class="section-head"><h2 id="settingsTitle">라운드 설정</h2><span class="muted">분·초를 눌러 입력 · +/− 꾹 누르면 빠르게</span></div><div id="settingsFields" class="settings-fields"></div></section>
+   <section class="extras"><div class="toggle-row"><div><strong>화면 꺼짐 방지</strong><small id="wakeSub">지원 환경에서 운동 중 화면 유지</small></div><label class="switch"><input id="wakeToggle" type="checkbox" checked /><span></span></label></div><div class="toggle-row"><div><strong>알림음</strong><small>운동·휴식 전환 및 종료 3초 전</small></div><label class="switch"><input id="soundToggle" type="checkbox" checked /><span></span></label></div><div class="sound-test-row"><button id="soundTestBtn" class="test-button" type="button">🔔 알림음 테스트</button><small id="audioStatus" aria-live="polite">버튼을 눌러 소리가 나는지 먼저 확인하세요.</small></div>
+    <details class="sound-picker"><summary>🎵 소리 고르기</summary><p class="slot-note">링벨·버저·삑·딱딱은 앱이 직접 만든 소리예요. 실제 녹음된 벨 소리를 쓰려면 📁로 내 파일(mp3, m4a, wav)을 고르세요. 파일은 이 기기에만 저장돼요.</p><div id="soundSlots"></div></details>
+    <div class="toggle-row"><div><strong>진동</strong><small>지원 기기에서 단계 전환 시 짧게 진동</small></div><label class="switch"><input id="vibrateToggle" type="checkbox" checked /><span></span></label></div></section>
    <p id="hint" class="footnote">화면 유지 및 잠금 상태 알림음은 기기와 브라우저에 따라 제한될 수 있습니다.</p>
   </main>
-  <footer>ROUNDKIT · VERSION 1.1 <span id="offlineLabel">· 오프라인 준비 중</span></footer>
+  <footer>ROUNDKIT · VERSION 1.2 <span id="offlineLabel">· 오프라인 준비 중</span></footer>
  </div>
  <dialog id="prefsDialog"><form method="dialog" class="dialog-content"><div class="dialog-head"><h2>공통 설정</h2><button aria-label="닫기" class="close-btn">✕</button></div><p>상태별 색상을 변경할 수 있습니다. 변경 사항은 이 기기에 저장됩니다.</p><div id="colorsList"></div><button type="button" id="resetColors" class="secondary-button">기본 색상으로 되돌리기</button><button class="primary-action dialog-done">완료</button></form></dialog>
  <script src="./app.js" defer></script>
