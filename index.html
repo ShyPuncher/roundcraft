@@ -42,7 +42,7 @@
     .settings-fields:not([hidden]){margin-top:8px}
 
     /* v1.3 추가 스타일: 운동 중 집중 화면 (시간·라운드만 크게, 작은 아이콘 버튼) */
-    body.focus .topbar,body.focus .mode-nav,body.focus .settings-section,body.focus .extras,body.focus .footnote,body.focus footer{display:none}
+    body.focus .topbar,body.focus .mode-nav,body.focus .settings-section,body.focus footer{display:none}
     body.focus .app{display:flex;flex-direction:column;padding-top:calc(env(safe-area-inset-top) + 14px)}
     body.focus main{flex:1;display:flex;flex-direction:column}
     body.focus .timer-panel{flex:1;display:flex;flex-direction:column;justify-content:center;padding:24px 18px}
@@ -60,8 +60,6 @@
     body.focus .controls .primary-action{flex:none;max-width:none;width:66px;height:66px;border-radius:50%;gap:0}
     body.focus .controls .primary-action span:first-child{font-size:26px}
     body.focus #primaryText{display:none}
-    body.focus .controls .small-action.armed{width:auto;min-width:92px;padding:0 14px;border-radius:27px;border-color:#f44336;color:#ff8a80;flex-direction:row;gap:8px}
-    body.focus .controls .small-action.armed span{display:block;font-size:13px}
     /* 폰을 가로로 눕혔을 때: 한 화면에 다 들어오게 압축 */
     @media (orientation:landscape) and (max-height:480px){
       body.focus .app{padding-top:calc(env(safe-area-inset-top) + 8px);padding-bottom:calc(8px + env(safe-area-inset-bottom))}
@@ -76,30 +74,53 @@
       body.focus .controls .small-action{width:46px;height:46px;font-size:22px}
       body.focus .controls .primary-action{width:56px;height:56px}
     }
+
+    /* v1.4 추가 스타일: ⚙ 설정 메뉴 (소리·화면·진동·색상) */
+    #prefsDialog{max-height:92svh;overflow-y:auto;overscroll-behavior:contain}
+    .dlg-sec{margin:22px 0 8px;font-size:15px;font-weight:800;color:#e6e6e6}
+    .dialog-head + .dlg-sec{margin-top:14px}
+    #prefsDialog .extras{margin-top:0}
+
+    /* v1.5 추가 스타일: 큰 화면 ↔ 이전 화면 */
+    .tt-right{display:flex;align-items:center;gap:10px}
+    .expand-btn{flex:none;width:34px;height:34px;padding:0;display:grid;place-items:center;border:1px solid #444;background:#292929;color:#e6e6e6;border-radius:10px;touch-action:manipulation}
+    .back-btn{display:none}
+    .small-action svg{display:block}
+    body.focus .expand-btn{display:none}
+    body.focus .tt-right{justify-content:center}
+    body.focus .controls .back-btn{display:flex}
   </style>
   <title>라운드킷 | 운동 타이머</title>
 </head>
 <body>
  <div class="app">
-  <header class="topbar"><div><span class="eyebrow">TRAINING TIMER</span><h1>라운드킷<span class="dot">.</span></h1></div><button id="prefsButton" class="icon-button" aria-label="공통 설정">⚙</button></header>
+  <header class="topbar"><div><span class="eyebrow">TRAINING TIMER</span><h1>라운드킷<span class="dot">.</span></h1></div><button id="prefsButton" class="icon-button" aria-label="설정">⚙</button></header>
   <nav class="mode-nav" aria-label="타이머 종류"><button class="mode-tab active" data-mode="boxing">라운드</button><button class="mode-tab" data-mode="tabata">타바타</button><button class="mode-tab" data-mode="stopwatch">스톱워치</button></nav>
   <main>
    <section id="timerPanel" class="timer-panel phase-idle" aria-label="타이머">
-    <div class="timer-top"><span id="phaseLabel" class="phase-label">준비 완료</span><span id="progressLabel" class="progress-label">ROUND 1 / 4</span></div>
+    <div class="timer-top"><span id="phaseLabel" class="phase-label">준비 완료</span><span class="tt-right"><span id="progressLabel" class="progress-label">ROUND 1 / 4</span><button id="expandBtn" class="expand-btn" type="button" title="크게 보기" aria-label="크게 보기"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></span></div>
     <div id="timeDisplay" class="time-display" role="timer" aria-live="off">03:00</div>
     <div id="secondaryLabel" class="secondary-label">시작을 누르면 준비 카운트다운이 시작됩니다</div>
     <div class="track"><div id="progressFill" class="fill"></div></div>
-    <div class="controls"><button id="resetBtn" class="small-action" title="초기화">↺<span>초기화</span></button><button id="primaryBtn" class="primary-action"><span id="primarySymbol">▶</span><span id="primaryText">시작</span></button><button id="skipBtn" class="small-action" title="다음 단계">⏭<span>다음 단계</span></button></div>
+    <div class="controls"><button id="resetBtn" class="small-action" title="초기화">↺<span>초기화</span></button><button id="primaryBtn" class="primary-action"><span id="primarySymbol">▶</span><span id="primaryText">시작</span></button><button id="skipBtn" class="small-action" title="다음 단계">⏭<span>다음 단계</span></button><button id="backBtn" class="small-action back-btn" type="button" title="이전 화면" aria-label="이전 화면"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>이전 화면</span></button></div>
    </section>
    <section class="settings-section"><button id="settingsToggle" class="settings-head" type="button" aria-expanded="false" aria-controls="settingsFields"><span class="sh-text"><span id="settingsTitle" class="sh-title">라운드 설정</span><span id="settingsSummary" class="settings-summary"></span></span><span class="chev" aria-hidden="true">▾</span></button><p id="settingsHint" class="muted settings-hint" hidden>분·초를 눌러 입력 · +/− 꾹 누르면 빠르게</p><div id="settingsFields" class="settings-fields" hidden></div></section>
-   <section class="extras"><div class="toggle-row"><div><strong>화면 꺼짐 방지</strong><small id="wakeSub">지원 환경에서 운동 중 화면 유지</small></div><label class="switch"><input id="wakeToggle" type="checkbox" checked /><span></span></label></div><div class="toggle-row"><div><strong>알림음</strong><small>운동·휴식 전환 및 종료 3초 전</small></div><label class="switch"><input id="soundToggle" type="checkbox" checked /><span></span></label></div><div class="sound-test-row"><button id="soundTestBtn" class="test-button" type="button">🔔 알림음 테스트</button><small id="audioStatus" aria-live="polite">버튼을 눌러 소리가 나는지 먼저 확인하세요.</small></div>
-    <details class="sound-picker"><summary>🎵 소리 고르기</summary><p class="slot-note">링벨·버저·삑·딱딱은 앱이 직접 만든 소리예요. 실제 녹음된 벨 소리를 쓰려면 📁로 내 파일(mp3, m4a, wav)을 고르세요. 파일은 이 기기에만 저장돼요.</p><div id="soundSlots"></div></details>
-    <div class="toggle-row"><div><strong>진동</strong><small>지원 기기에서 단계 전환 시 짧게 진동</small></div><label class="switch"><input id="vibrateToggle" type="checkbox" checked /><span></span></label></div></section>
-   <p id="hint" class="footnote">화면 유지 및 잠금 상태 알림음은 기기와 브라우저에 따라 제한될 수 있습니다.</p>
   </main>
-  <footer>ROUNDKIT · VERSION 1.3<span id="offlineLabel">· 오프라인 준비 중</span></footer>
+  <footer>ROUNDKIT · VERSION 1.5 <span id="jsVersion">· 스크립트 확인 중</span> <span id="offlineLabel">· 오프라인 준비 중</span></footer>
  </div>
- <dialog id="prefsDialog"><form method="dialog" class="dialog-content"><div class="dialog-head"><h2>공통 설정</h2><button aria-label="닫기" class="close-btn">✕</button></div><p>상태별 색상을 변경할 수 있습니다. 변경 사항은 이 기기에 저장됩니다.</p><div id="colorsList"></div><button type="button" id="resetColors" class="secondary-button">기본 색상으로 되돌리기</button><button class="primary-action dialog-done">완료</button></form></dialog>
- <script src="./app.js" defer></script>
+ <dialog id="prefsDialog"><form method="dialog" class="dialog-content">
+  <div class="dialog-head"><h2>설정</h2><button aria-label="닫기" class="close-btn">✕</button></div>
+  <h3 class="dlg-sec">화면 · 소리 · 진동</h3>
+  <div class="extras"><div class="toggle-row"><div><strong>화면 꺼짐 방지</strong><small id="wakeSub">지원 환경에서 운동 중 화면 유지</small></div><label class="switch"><input id="wakeToggle" type="checkbox" checked /><span></span></label></div><div class="toggle-row"><div><strong>알림음</strong><small>운동·휴식 전환 및 종료 3초 전</small></div><label class="switch"><input id="soundToggle" type="checkbox" checked /><span></span></label></div><div class="sound-test-row"><small id="audioStatus" aria-live="polite">소리 고르기에서 ▶를 누르면 미리 들어볼 수 있어요.</small></div>
+   <details class="sound-picker"><summary>🎵 소리 고르기</summary><p class="slot-note">링벨·버저·삑·딱딱은 앱이 직접 만든 소리예요. 실제 녹음된 벨 소리를 쓰려면 📁로 내 파일(mp3, m4a, wav)을 고르세요. 파일은 이 기기에만 저장돼요.</p><div id="soundSlots"></div></details>
+   <div class="toggle-row"><div><strong>진동</strong><small>지원 기기에서 단계 전환 시 짧게 진동</small></div><label class="switch"><input id="vibrateToggle" type="checkbox" checked /><span></span></label></div></div>
+  <p id="hint" class="footnote">화면 유지 및 잠금 상태 알림음은 기기와 브라우저에 따라 제한될 수 있습니다.</p>
+  <h3 class="dlg-sec">상태별 색상</h3>
+  <p>상태별 색상을 변경할 수 있습니다. 변경 사항은 이 기기에 저장됩니다.</p>
+  <div id="colorsList"></div>
+  <button type="button" id="resetColors" class="secondary-button">기본 색상으로 되돌리기</button>
+  <button class="primary-action dialog-done">완료</button>
+ </form></dialog>
+ <script src="./app.js?v=1.5" defer></script>
 </body>
 </html>

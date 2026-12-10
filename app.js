@@ -22,6 +22,7 @@ const schema={
 };
 let engine={status:'idle',mode:state.mode,phases:[],index:0,phaseStartedAt:0,phaseEndsAt:0,remaining:0,stopElapsed:0,stopStartedAt:0,lastWhole:null,lastLap:0};
 let wakeLock=null,audioCtx=null,renderInterval=null;
+let focusView=false; // true면 시간·라운드만 크게 보이는 큰 화면
 function fmt(s){s=Math.max(0,Math.ceil(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),sec=s%60;return h?`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`:`${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`}
 function buildPhases(mode){const s=state[mode],p=[];const push=(type,duration,round,cycle)=>{if(duration>0)p.push({type,duration,round,cycle})};push('prep',s.prep,0,0);
  if(mode==='boxing'){for(let r=1;r<=s.rounds;r++){push('work',s.work,r,1);if(r<s.rounds)push('rest',s.rest,r,1)}push('cooldown',s.cooldown,s.rounds,1)}
@@ -132,9 +133,9 @@ function playElement(player,kind){
   const attempt=player.play();
   if(attempt&&typeof attempt.then==='function')attempt.then(()=>{audioUnlocked=true;setAudioMessage('알림음 재생 준비 완료')}).catch(err=>{
     fallbackBeep(kind);
-    setAudioMessage(err?.name==='NotAllowedError'?'소리 재생이 차단됨 · 테스트 버튼을 눌러 허용해 주세요':'소리 재생 실패 · 볼륨과 무음 모드 확인',true);
+    setAudioMessage(err?.name==='NotAllowedError'?'소리 재생이 차단됨 · 설정의 소리 고르기에서 ▶를 눌러 허용해 주세요':'소리 재생 실패 · 볼륨과 무음 모드 확인',true);
   });
- }catch(err){fallbackBeep(kind);setAudioMessage('소리 재생에 실패했습니다. 알림음 테스트를 눌러주세요.',true)}
+ }catch(err){fallbackBeep(kind);setAudioMessage('소리 재생에 실패했습니다. 설정의 소리 고르기에서 ▶를 눌러주세요.',true)}
 }
 function beep(kind='change',force=false){
  if(!state.sound&&!force)return;
@@ -188,7 +189,7 @@ async function releaseWake(){if(wakeLock){try{await wakeLock.release()}catch{}wa
 function finish(){engine.status='done';engine.remaining=0;beep('finish');vibrate();releaseWake();render()}
 function enterPhase(index,startAt,signal=true){engine.index=index;let p=activePhase();if(!p){finish();return}engine.phaseStartedAt=startAt;engine.phaseEndsAt=startAt+p.duration*1000;engine.remaining=p.duration;engine.lastWhole=null;if(signal){beep(p.type==='rest'||p.type==='cycleRest'?'rest':'change');vibrate()}}
 function start(){unlockAudio();if(engine.status==='paused'){const now=Date.now();if(engine.mode==='stopwatch')engine.stopStartedAt=now;else{engine.phaseStartedAt=now-(activePhase().duration-engine.remaining)*1000;engine.phaseEndsAt=now+engine.remaining*1000}engine.status='running';requestWake();render();return}
- engine.mode=state.mode;engine.status='running';engine.lastLap=0;engine.stopElapsed=0;engine.stopStartedAt=Date.now();if(engine.mode==='stopwatch'){let prep=state.stopwatch.prep;engine.phases=prep?[{type:'prep',duration:prep}]:[];if(prep)enterPhase(0,Date.now(),true);else beep('change')}
+ focusView=true;engine.mode=state.mode;engine.status='running';engine.lastLap=0;engine.stopElapsed=0;engine.stopStartedAt=Date.now();if(engine.mode==='stopwatch'){let prep=state.stopwatch.prep;engine.phases=prep?[{type:'prep',duration:prep}]:[];if(prep)enterPhase(0,Date.now(),true);else beep('change')}
  else{engine.phases=buildPhases(engine.mode);enterPhase(0,Date.now(),true)}requestWake();render()}
 function pause(){if(engine.status!=='running')return;tick();if(engine.status!=='running')return;if(engine.mode==='stopwatch'&&engine.phases.length===0)engine.stopElapsed+=Date.now()-engine.stopStartedAt;engine.status='paused';releaseWake();render()}
 function reset(){engine={status:'idle',mode:state.mode,phases:[],index:0,phaseStartedAt:0,phaseEndsAt:0,remaining:0,stopElapsed:0,stopStartedAt:0,lastWhole:null,lastLap:0};releaseWake();render()}
@@ -207,8 +208,8 @@ function render(){const mode=state.mode,phase=displayStatus(),running=engine.sta
  else if(mode==='stopwatch'){if(engine.phases.length){seconds=engine.remaining;pos='GET READY';progress=1-engine.remaining/state.stopwatch.prep;sub='곧 측정을 시작합니다'}else{seconds=(engine.stopElapsed+(running?Date.now()-engine.stopStartedAt:0))/1000;pos='STOPWATCH';progress=s.lap>0?(seconds%s.lap)/s.lap:0;sub=s.lap?`${fmt(s.lap)}마다 알림 · 경과시간`:'경과시간 측정 중'}}
  else{const p=activePhase();seconds=engine.remaining;progress=p?1-engine.remaining/p.duration:0;pos=mode==='boxing'?`ROUND ${p?.round||1} / ${s.rounds}`:`CYCLE ${p?.cycle||1}/${s.cycles} · ${p?.round||1}/${s.rounds}R`;sub=p?.type==='prep'?'곧 운동이 시작됩니다':p?.type==='work'?'운동에 집중하세요':p?.type==='rest'?'다음 라운드를 준비하세요':p?.type==='cycleRest'?'다음 사이클 준비':'호흡을 정리하세요'}
  $('phaseLabel').textContent=engine.status==='paused'?'일시정지':phaseName(phase);$('progressLabel').textContent=pos;$('timeDisplay').textContent=fmt(seconds);$('secondaryLabel').textContent=sub;$('progressFill').style.width=Math.min(100,Math.max(0,progress*100))+'%';$('primaryText').textContent=running?'일시정지':paused?'계속':engine.status==='done'?'다시 시작':'시작';$('primarySymbol').textContent=running?'Ⅱ':'▶';$('skipBtn').disabled=engine.status==='idle'||engine.status==='done';$('skipBtn').style.opacity=$('skipBtn').disabled?'.4':'1';
- // 운동 중(진행·일시정지)에는 집중 화면: 시간·라운드만 크게, 설정은 숨김
- const focusNow=running||paused;
+ // 큰 화면: 시작하면 켜지고, '이전 화면' 버튼으로 끈다 (타이머 상태와는 별개)
+ const focusNow=focusView;
  if(document.body.classList.contains('focus')!==focusNow){document.body.classList.toggle('focus',focusNow);window.scrollTo(0,0)}
  $('timeDisplay').classList.toggle('long',$('timeDisplay').textContent.length>5);
 }
@@ -229,20 +230,6 @@ function holdRepeat(button,delta,get,set){
  ['pointerup','pointerleave','pointercancel'].forEach(ev=>button.addEventListener(ev,stop));
  button.addEventListener('click',e=>{if(e.detail===0)set(get()+delta)});
  button.addEventListener('contextmenu',e=>e.preventDefault());
-}
-// 집중 화면의 초기화 버튼: 실수로 누르지 않게 2초 안에 한 번 더 눌러야 실행
-let resetArmTimer=null;
-function disarmReset(){
- clearTimeout(resetArmTimer);resetArmTimer=null;
- const b=$('resetBtn'),sp=b.querySelector('span');
- b.classList.remove('armed');if(sp)sp.textContent='초기화';
-}
-function onResetTap(){
- if(!document.body.classList.contains('focus')){reset();return}
- if(resetArmTimer){disarmReset();reset();return}
- const b=$('resetBtn'),sp=b.querySelector('span');
- b.classList.add('armed');if(sp)sp.textContent='한 번 더';
- resetArmTimer=setTimeout(disarmReset,2000);
 }
 // 접히는 설정: 접어두면 한 줄 요약만 보인다
 function updateSettingsSummary(){
@@ -303,11 +290,14 @@ function buildSettings(){
  updateSettingsSummary();
 }
 function buildColors(){const wrap=$('colorsList');wrap.replaceChildren();for(const [key,label] of Object.entries({prep:'준비',work:'운동',rest:'휴식',cycleRest:'사이클 휴식',cooldown:'쿨다운',paused:'일시정지',done:'완료',idle:'시작 전'})){const row=document.createElement('label');row.className='color-row';const span=document.createElement('span');span.textContent=label;const input=document.createElement('input');input.type='color';input.value=state.colors[key];input.oninput=()=>{state.colors[key]=input.value;persist();render();buildSettings()};row.append(span,input);wrap.append(row)}}
-$('soundTestBtn').onclick=()=>{state.sound=true;$('soundToggle').checked=true;persist();unlockAudio();beep('change',true)};$('primaryBtn').onclick=()=>engine.status==='running'?pause():start();$('resetBtn').onclick=onResetTap;$('skipBtn').onclick=skip;document.querySelectorAll('.mode-tab').forEach(b=>b.onclick=()=>changeMode(b.dataset.mode));$('wakeToggle').checked=state.wake;$('soundToggle').checked=state.sound;$('vibrateToggle').checked=state.vibrate;$('wakeToggle').onchange=e=>{state.wake=e.target.checked;persist();state.wake?requestWake():releaseWake()};$('soundToggle').onchange=e=>{state.sound=e.target.checked;persist();if(state.sound)unlockAudio()};$('vibrateToggle').onchange=e=>{state.vibrate=e.target.checked;persist()};$('prefsButton').onclick=()=>{buildColors();$('prefsDialog').showModal()};$('resetColors').onclick=()=>{state.colors=clone(DEFAULTS.colors);persist();buildColors();buildSettings();render()};
+$('primaryBtn').onclick=()=>engine.status==='running'?pause():start();$('resetBtn').onclick=reset;$('skipBtn').onclick=skip;document.querySelectorAll('.mode-tab').forEach(b=>b.onclick=()=>changeMode(b.dataset.mode));$('wakeToggle').checked=state.wake;$('soundToggle').checked=state.sound;$('vibrateToggle').checked=state.vibrate;$('wakeToggle').onchange=e=>{state.wake=e.target.checked;persist();state.wake?requestWake():releaseWake()};$('soundToggle').onchange=e=>{state.sound=e.target.checked;persist();if(state.sound)unlockAudio()};$('vibrateToggle').onchange=e=>{state.vibrate=e.target.checked;persist()};$('prefsButton').onclick=()=>{buildColors();$('prefsDialog').showModal()};$('resetColors').onclick=()=>{state.colors=clone(DEFAULTS.colors);persist();buildColors();buildSettings();render()};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(engine.status==='running')requestWake();tick()}else{releaseWake()}});
 window.addEventListener('pagehide',releaseWake);
 if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').then(()=>{$('offlineLabel').textContent='· 오프라인 사용 지원'}).catch(()=>{$('offlineLabel').textContent='· HTTPS로 배포 시 오프라인 지원'}))}
-{const jv=$('jsVersion');if(jv)jv.textContent='· 스크립트 1.4'}
+{const jv=$('jsVersion');if(jv)jv.textContent='· 스크립트 1.5'}
+// 큰 화면 ↔ 이전 화면 (타이머는 그대로 두고 화면만 바꾼다)
+{const bb=$('backBtn');if(bb)bb.onclick=()=>{focusView=false;render()}}
+{const eb=$('expandBtn');if(eb)eb.onclick=()=>{focusView=true;render()}}
 {const tg=$('settingsToggle');if(tg)tg.onclick=()=>{state.settingsOpen=!state.settingsOpen;persist();applySettingsOpen()}}
 applySettingsOpen();
 changeMode(state.mode);buildSoundPicker();loadCustomSounds().then(buildSoundPicker);renderInterval=setInterval(tick,100);if(!('wakeLock' in navigator))$('wakeSub').textContent='이 브라우저에서는 화면 유지 미지원';
