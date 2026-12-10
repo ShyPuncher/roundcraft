@@ -255,8 +255,9 @@ function updateSettingsSummary(){
 }
 function applySettingsOpen(){
  const open=!!state.settingsOpen;
- $('settingsFields').hidden=!open;$('settingsHint').hidden=!open;
- $('settingsToggle').setAttribute('aria-expanded',String(open));
+ const fields=$('settingsFields'),hint=$('settingsHint'),toggle=$('settingsToggle');
+ if(fields)fields.hidden=!open;if(hint)hint.hidden=!open;
+ if(toggle)toggle.setAttribute('aria-expanded',String(open));
 }
 function buildSettings(){
  const wrapper=$('settingsFields');wrapper.replaceChildren();
@@ -306,5 +307,7 @@ $('soundTestBtn').onclick=()=>{state.sound=true;$('soundToggle').checked=true;pe
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(engine.status==='running')requestWake();tick()}else{releaseWake()}});
 window.addEventListener('pagehide',releaseWake);
 if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').then(()=>{$('offlineLabel').textContent='· 오프라인 사용 지원'}).catch(()=>{$('offlineLabel').textContent='· HTTPS로 배포 시 오프라인 지원'}))}
-$('settingsToggle').onclick=()=>{state.settingsOpen=!state.settingsOpen;persist();applySettingsOpen()};applySettingsOpen();
+{const jv=$('jsVersion');if(jv)jv.textContent='· 스크립트 1.4'}
+{const tg=$('settingsToggle');if(tg)tg.onclick=()=>{state.settingsOpen=!state.settingsOpen;persist();applySettingsOpen()}}
+applySettingsOpen();
 changeMode(state.mode);buildSoundPicker();loadCustomSounds().then(buildSoundPicker);renderInterval=setInterval(tick,100);if(!('wakeLock' in navigator))$('wakeSub').textContent='이 브라우저에서는 화면 유지 미지원';
