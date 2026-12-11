@@ -81,6 +81,12 @@
     .dialog-head + .dlg-sec{margin-top:14px}
     #prefsDialog .extras{margin-top:0}
 
+    /* v1.6: 화면 번쩍임 (눈에 부담 없게 짧고 약하게) */
+    #flashOverlay{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:50}
+    #flashOverlay.go{animation:rkFlash .5s ease-out}
+    @keyframes rkFlash{0%{opacity:0}18%{opacity:.2}100%{opacity:0}}
+    @media (prefers-reduced-motion:reduce){#flashOverlay.go{animation-duration:.8s}}
+
     /* v1.5 추가 스타일: 큰 화면 ↔ 이전 화면 */
     .tt-right{display:flex;align-items:center;gap:10px}
     .expand-btn{flex:none;width:34px;height:34px;padding:0;display:grid;place-items:center;border:1px solid #444;background:#292929;color:#e6e6e6;border-radius:10px;touch-action:manipulation}
@@ -106,14 +112,14 @@
    </section>
    <section class="settings-section"><button id="settingsToggle" class="settings-head" type="button" aria-expanded="false" aria-controls="settingsFields"><span class="sh-text"><span id="settingsTitle" class="sh-title">라운드 설정</span><span id="settingsSummary" class="settings-summary"></span></span><span class="chev" aria-hidden="true">▾</span></button><p id="settingsHint" class="muted settings-hint" hidden>분·초를 눌러 입력 · +/− 꾹 누르면 빠르게</p><div id="settingsFields" class="settings-fields" hidden></div></section>
   </main>
-  <footer>ROUNDKIT · VERSION 1.5 <span id="jsVersion">· 스크립트 확인 중</span> <span id="offlineLabel">· 오프라인 준비 중</span></footer>
+  <footer>ROUNDKIT · VERSION 1.6 <span id="jsVersion">· 스크립트 확인 중</span> <span id="offlineLabel">· 오프라인 준비 중</span></footer>
  </div>
  <dialog id="prefsDialog"><form method="dialog" class="dialog-content">
   <div class="dialog-head"><h2>설정</h2><button aria-label="닫기" class="close-btn">✕</button></div>
   <h3 class="dlg-sec">화면 · 소리 · 진동</h3>
   <div class="extras"><div class="toggle-row"><div><strong>화면 꺼짐 방지</strong><small id="wakeSub">지원 환경에서 운동 중 화면 유지</small></div><label class="switch"><input id="wakeToggle" type="checkbox" checked /><span></span></label></div><div class="toggle-row"><div><strong>알림음</strong><small>운동·휴식 전환 및 종료 3초 전</small></div><label class="switch"><input id="soundToggle" type="checkbox" checked /><span></span></label></div><div class="sound-test-row"><small id="audioStatus" aria-live="polite">소리 고르기에서 ▶를 누르면 미리 들어볼 수 있어요.</small></div>
    <details class="sound-picker"><summary>🎵 소리 고르기</summary><p class="slot-note">링벨·버저·삑·딱딱은 앱이 직접 만든 소리예요. 실제 녹음된 벨 소리를 쓰려면 📁로 내 파일(mp3, m4a, wav)을 고르세요. 파일은 이 기기에만 저장돼요.</p><div id="soundSlots"></div></details>
-   <div class="toggle-row"><div><strong>진동</strong><small>지원 기기에서 단계 전환 시 짧게 진동</small></div><label class="switch"><input id="vibrateToggle" type="checkbox" checked /><span></span></label></div></div>
+   <div class="toggle-row"><div><strong>진동</strong><small>지원 기기에서 단계 전환 시 짧게 진동</small></div><label class="switch"><input id="vibrateToggle" type="checkbox" checked /><span></span></label></div><div class="toggle-row"><div><strong>화면 번쩍임</strong><small>단계가 바뀔 때 화면이 잠깐 밝아져요</small></div><label class="switch"><input id="flashToggle" type="checkbox" checked /><span></span></label></div></div>
   <p id="hint" class="footnote">화면 유지 및 잠금 상태 알림음은 기기와 브라우저에 따라 제한될 수 있습니다.</p>
   <h3 class="dlg-sec">상태별 색상</h3>
   <p>상태별 색상을 변경할 수 있습니다. 변경 사항은 이 기기에 저장됩니다.</p>
@@ -121,6 +127,7 @@
   <button type="button" id="resetColors" class="secondary-button">기본 색상으로 되돌리기</button>
   <button class="primary-action dialog-done">완료</button>
  </form></dialog>
- <script src="./app.js?v=1.5" defer></script>
+ <div id="flashOverlay" aria-hidden="true"></div>
+  <script src="./app.js?v=1.6" defer></script>
 </body>
 </html>

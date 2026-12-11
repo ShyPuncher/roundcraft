@@ -1,6 +1,6 @@
 'use strict';
 const DEFAULTS = {
- mode:'boxing',wake:true,sound:true,vibrate:true,
+ mode:'boxing',wake:true,sound:true,vibrate:true,flash:true,
  boxing:{prep:20,work:180,rest:60,rounds:4,cooldown:30},
  tabata:{prep:5,work:30,rest:15,rounds:4,cycles:3,cycleRest:30,cooldown:30},
  stopwatch:{prep:5,lap:10},
@@ -42,8 +42,24 @@ let audioUnlocked=false;
 function setAudioMessage(message,warning=false){
  const el=$('audioStatus');if(el){el.textContent=message;el.style.color=warning?'#ffb86b':'#a6d979'}
 }
+// 무음·진동 모드에서도 소리가 나도록: 들리지 않는 소리를 계속 재생해 '미디어 재생 중'으로 인식시킨다
+let keepAlive=null;
+function startKeepAlive(){
+ try{
+  if(navigator.audioSession)navigator.audioSession.type='playback';
+  if(!keepAlive){
+   const n=8000,buf=new ArrayBuffer(44+n),v=new DataView(buf),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+   w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);
+   for(let i=0;i<n;i++)v.setUint8(44+i,128);
+   keepAlive=new Audio(URL.createObjectURL(new Blob([buf],{type:'audio/wav'})));keepAlive.loop=true;keepAlive.volume=0.01;keepAlive.playsInline=true;
+  }
+  if(keepAlive.paused)keepAlive.play().catch(()=>{});
+ }catch{}
+}
+function stopKeepAlive(){try{if(keepAlive)keepAlive.pause()}catch{}}
 function unlockAudio(){
  if(!state.sound)return;
+ startKeepAlive();
  try{
   const C=window.AudioContext||window.webkitAudioContext;
   if(C){if(!audioCtx)audioCtx=new C();if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});}
@@ -183,16 +199,22 @@ function buildSoundPicker(){
  }
 }
 
-function vibrate(){if(state.vibrate&&'vibrate' in navigator)try{navigator.vibrate(140)}catch{}}
+// 화면 번쩍임: 단계가 바뀔 때 화면이 잠깐 밝아졌다 사라짐 (신호가 나는 곳마다 함께 호출됨)
+function flashScreen(){
+ if(!state.flash)return;
+ const el=$('flashOverlay');if(!el)return;
+ el.classList.remove('go');void el.offsetWidth;el.classList.add('go');
+}
+function vibrate(){flashScreen();if(state.vibrate&&'vibrate' in navigator)try{navigator.vibrate(140)}catch{}}
 async function requestWake(){if(!state.wake||engine.status!=='running'||!('wakeLock' in navigator)||document.visibilityState!=='visible')return;try{if(!wakeLock)wakeLock=await navigator.wakeLock.request('screen');$('wakeSub').textContent='화면 유지 활성화'}catch{$('wakeSub').textContent='현재 환경에서 화면 유지가 제한됩니다'}}
 async function releaseWake(){if(wakeLock){try{await wakeLock.release()}catch{}wakeLock=null}$('wakeSub').textContent='지원 환경에서 운동 중 화면 유지'}
-function finish(){engine.status='done';engine.remaining=0;beep('finish');vibrate();releaseWake();render()}
+function finish(){engine.status='done';engine.remaining=0;beep('finish');vibrate();releaseWake();stopKeepAlive();render()}
 function enterPhase(index,startAt,signal=true){engine.index=index;let p=activePhase();if(!p){finish();return}engine.phaseStartedAt=startAt;engine.phaseEndsAt=startAt+p.duration*1000;engine.remaining=p.duration;engine.lastWhole=null;if(signal){beep(p.type==='rest'||p.type==='cycleRest'?'rest':'change');vibrate()}}
 function start(){unlockAudio();if(engine.status==='paused'){const now=Date.now();if(engine.mode==='stopwatch')engine.stopStartedAt=now;else{engine.phaseStartedAt=now-(activePhase().duration-engine.remaining)*1000;engine.phaseEndsAt=now+engine.remaining*1000}engine.status='running';requestWake();render();return}
  focusView=true;engine.mode=state.mode;engine.status='running';engine.lastLap=0;engine.stopElapsed=0;engine.stopStartedAt=Date.now();if(engine.mode==='stopwatch'){let prep=state.stopwatch.prep;engine.phases=prep?[{type:'prep',duration:prep}]:[];if(prep)enterPhase(0,Date.now(),true);else beep('change')}
  else{engine.phases=buildPhases(engine.mode);enterPhase(0,Date.now(),true)}requestWake();render()}
 function pause(){if(engine.status!=='running')return;tick();if(engine.status!=='running')return;if(engine.mode==='stopwatch'&&engine.phases.length===0)engine.stopElapsed+=Date.now()-engine.stopStartedAt;engine.status='paused';releaseWake();render()}
-function reset(){engine={status:'idle',mode:state.mode,phases:[],index:0,phaseStartedAt:0,phaseEndsAt:0,remaining:0,stopElapsed:0,stopStartedAt:0,lastWhole:null,lastLap:0};releaseWake();render()}
+function reset(){stopKeepAlive();engine={status:'idle',mode:state.mode,phases:[],index:0,phaseStartedAt:0,phaseEndsAt:0,remaining:0,stopElapsed:0,stopStartedAt:0,lastWhole:null,lastLap:0};releaseWake();render()}
 function skip(){if(engine.status==='idle'||engine.status==='done')return;unlockAudio();if(engine.mode==='stopwatch'){if(engine.phases.length){engine.phases=[];engine.stopStartedAt=Date.now();engine.stopElapsed=0;engine.status='running';beep('change')}else{engine.stopElapsed=0;engine.stopStartedAt=Date.now();engine.lastLap=0}render();return}
  if(engine.status==='paused')engine.status='running';enterPhase(engine.index+1,Date.now());requestWake();render()}
 function tick(){if(engine.status!=='running')return;const now=Date.now();if(engine.mode==='stopwatch'){
@@ -290,11 +312,11 @@ function buildSettings(){
  updateSettingsSummary();
 }
 function buildColors(){const wrap=$('colorsList');wrap.replaceChildren();for(const [key,label] of Object.entries({prep:'준비',work:'운동',rest:'휴식',cycleRest:'사이클 휴식',cooldown:'쿨다운',paused:'일시정지',done:'완료',idle:'시작 전'})){const row=document.createElement('label');row.className='color-row';const span=document.createElement('span');span.textContent=label;const input=document.createElement('input');input.type='color';input.value=state.colors[key];input.oninput=()=>{state.colors[key]=input.value;persist();render();buildSettings()};row.append(span,input);wrap.append(row)}}
-$('primaryBtn').onclick=()=>engine.status==='running'?pause():start();$('resetBtn').onclick=reset;$('skipBtn').onclick=skip;document.querySelectorAll('.mode-tab').forEach(b=>b.onclick=()=>changeMode(b.dataset.mode));$('wakeToggle').checked=state.wake;$('soundToggle').checked=state.sound;$('vibrateToggle').checked=state.vibrate;$('wakeToggle').onchange=e=>{state.wake=e.target.checked;persist();state.wake?requestWake():releaseWake()};$('soundToggle').onchange=e=>{state.sound=e.target.checked;persist();if(state.sound)unlockAudio()};$('vibrateToggle').onchange=e=>{state.vibrate=e.target.checked;persist()};$('prefsButton').onclick=()=>{buildColors();$('prefsDialog').showModal()};$('resetColors').onclick=()=>{state.colors=clone(DEFAULTS.colors);persist();buildColors();buildSettings();render()};
+$('primaryBtn').onclick=()=>engine.status==='running'?pause():start();$('resetBtn').onclick=reset;$('skipBtn').onclick=skip;document.querySelectorAll('.mode-tab').forEach(b=>b.onclick=()=>changeMode(b.dataset.mode));$('wakeToggle').checked=state.wake;$('soundToggle').checked=state.sound;$('vibrateToggle').checked=state.vibrate;{const ft=$('flashToggle');if(ft){ft.checked=state.flash;ft.onchange=e=>{state.flash=e.target.checked;persist();if(state.flash)flashScreen()}}}$('wakeToggle').onchange=e=>{state.wake=e.target.checked;persist();state.wake?requestWake():releaseWake()};$('soundToggle').onchange=e=>{state.sound=e.target.checked;persist();if(state.sound)unlockAudio();else stopKeepAlive()};$('vibrateToggle').onchange=e=>{state.vibrate=e.target.checked;persist()};$('prefsButton').onclick=()=>{buildColors();$('prefsDialog').showModal()};$('resetColors').onclick=()=>{state.colors=clone(DEFAULTS.colors);persist();buildColors();buildSettings();render()};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(engine.status==='running')requestWake();tick()}else{releaseWake()}});
 window.addEventListener('pagehide',releaseWake);
 if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').then(()=>{$('offlineLabel').textContent='· 오프라인 사용 지원'}).catch(()=>{$('offlineLabel').textContent='· HTTPS로 배포 시 오프라인 지원'}))}
-{const jv=$('jsVersion');if(jv)jv.textContent='· 스크립트 1.5'}
+{const jv=$('jsVersion');if(jv)jv.textContent='· 스크립트 1.6'}
 // 큰 화면 ↔ 이전 화면 (타이머는 그대로 두고 화면만 바꾼다)
 {const bb=$('backBtn');if(bb)bb.onclick=()=>{focusView=false;render()}}
 {const eb=$('expandBtn');if(eb)eb.onclick=()=>{focusView=true;render()}}
